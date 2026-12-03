@@ -1,4 +1,5 @@
 # The Imperial Map
+made for 5th period history class
 
 Class project on American imperialism, 1867 to 1946.
 
