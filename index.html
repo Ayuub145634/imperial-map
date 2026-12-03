@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Imperial Map</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3e6c8; color: #1c2430; font-family: Georgia, "Palatino Linotype", serif; }
+  header { background: #1c2430; color: #f3e6c8; padding: 16px 20px; }
+  header p { margin: 0; letter-spacing: .14em; text-transform: uppercase; font-family: system-ui, sans-serif; font-size: 12px; color: #c4a15a; }
+  h1 { margin: 4px 0 0; font-size: 32px; font-weight: 650; }
+  header span { display: block; margin-top: 6px; font-family: system-ui, sans-serif; font-size: 14px; max-width: 40rem; }
+  main { display: grid; gap: 12px; padding: 12px; max-width: 1100px; margin: 0 auto; }
+  @media (min-width: 900px) { main { grid-template-columns: 1fr 320px; } }
+  .mapwrap, .card, .list, .slider { background: #e7d5ae; border: 1px solid #c9b48a; border-radius: 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  .slider { padding: 12px 14px 8px; }
+  .year { font-size: 40px; line-height: 1; color: #8b2e2e; margin: 0; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button { min-height: 44px; border: 0; border-radius: 4px; background: #1c2430; color: #f3e6c8; font-family: system-ui, sans-serif; padding: 0 12px; cursor: pointer; }
+  button.play { background: #8b2e2e; }
+  input[type=range] { width: 100%; height: 44px; accent-color: #8b2e2e; }
+  label, .kicker, .src-label { font-family: system-ui, sans-serif; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #6b5e4c; }
+  .ends { display: flex; justify-content: space-between; font-family: system-ui, sans-serif; font-size: 12px; color: #6b5e4c; }
+  .card, .list { padding: 14px; }
+  h2 { margin: 4px 0 8px; font-size: 24px; line-height: 1.15; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 6px 0 0; list-style: none; }
+  .chips li { background: #1c2430; color: #f3e6c8; font-family: system-ui, sans-serif; font-size: 12px; padding: 4px 8px; border-radius: 4px; }
+  a { color: #8b2e2e; }
+  .list ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto; }
+  .list button { width: 100%; text-align: left; background: transparent; color: #3a4454; }
+  .list button.on { background: #1c2430; color: #f3e6c8; }
+</style>
+</head>
+<body>
+<header>
+  <p>American imperialism</p>
+  <h1>The Imperial Map</h1>
+  <span>Drag the bar. Left goes back in time. Right moves forward. No account and no internet needed after this file is open.</span>
+</header>
+<main>
+  <div>
+    <div class="mapwrap"><svg viewBox="0 0 1000 520" role="img" aria-label="World map"></svg></div>
+    <div class="slider">
+      <div class="row">
+        <p class="year" id="year">1867</p>
+        <div>
+          <button type="button" id="earlier">Earlier</button>
+          <button type="button" class="play" id="play">Play</button>
+          <button type="button" id="later">Later</button>
+        </div>
+      </div>
+      <label for="slider">Slide left for earlier years, right for later years</label>
+      <input id="slider" type="range" min="1865" max="1946" value="1867">
+      <div class="ends"><span>1865</span><span>1946</span></div>
+    </div>
+  </div>
+  <aside>
+    <article class="card" id="card"></article>
+    <div class="list"><div class="src-label">Events so far</div><ul id="list"></ul></div>
+  </aside>
+</main>
+<script src="data.js"></script>
+<script>
+const DATA = window.DATA;
+const svg = document.querySelector("svg");
+const ns = "http://www.w3.org/2000/svg";
+const sea = document.createElementNS(ns, "rect");
+sea.setAttribute("width", "1000"); sea.setAttribute("height", "520"); sea.setAttribute("fill", "#c9bba0");
+svg.appendChild(sea);
+const land = DATA.shapes.map((s) => {
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", s.d || "");
+  p.dataset.id = s.id;
+  svg.appendChild(p);
+  return p;
+});
+const pins = DATA.places.map((pl) => {
+  const g = document.createElementNS(ns, "g");
+  const c = document.createElementNS(ns, "circle");
+  c.setAttribute("r", "6");
+  const t = document.createElementNS(ns, "text");
+  t.setAttribute("y", "-12"); t.setAttribute("text-anchor", "middle");
+  t.setAttribute("font-family", "system-ui,sans-serif"); t.setAttribute("font-size", "13"); t.setAttribute("font-weight", "700");
+  t.textContent = pl.name;
+  g.appendChild(c); g.appendChild(t);
+  g.setAttribute("transform", "translate(" + pl.x + "," + pl.y + ")");
+  g.style.display = "none";
+  svg.appendChild(g);
+  return { pl, g, c, t };
+});
+let year = 1867, timer = null;
+const yearEl = document.getElementById("year");
+const slider = document.getElementById("slider");
+const card = document.getElementById("card");
+const list = document.getElementById("list");
+function render() {
+  yearEl.textContent = year;
+  slider.value = year;
+  const seen = DATA.events.filter((e) => e.year <= year);
+  const featured = seen[seen.length - 1];
+  const active = new Set(seen.flatMap((e) => e.places));
+  const focus = new Set(featured ? featured.places : []);
+  const geo = new Set();
+  const hotGeo = new Set();
+  for (const id of active) { const g = DATA.places.find((p) => p.id === id).geoId; if (g) geo.add(g); }
+  for (const id of focus) { const g = DATA.places.find((p) => p.id === id).geoId; if (g) hotGeo.add(g); }
+  for (const p of land) {
+    const id = Number(p.dataset.id);
+    p.setAttribute("fill", hotGeo.has(id) ? "#8b2e2e" : geo.has(id) ? "#1c2430" : "#f3e6c8");
+    p.setAttribute("stroke", "#1c2430");
+    p.setAttribute("stroke-width", "0.4");
+    p.setAttribute("stroke-opacity", "0.35");
+  }
+  for (const pin of pins) {
+    const on = active.has(pin.pl.id);
+    pin.g.style.display = on ? "" : "none";
+    const hot = focus.has(pin.pl.id);
+    pin.c.setAttribute("r", hot ? "7" : "4.5");
+    pin.c.setAttribute("fill", hot ? "#c4a15a" : "#f3e6c8");
+    pin.c.setAttribute("stroke", "#1c2430");
+    pin.t.style.display = hot ? "" : "none";
+  }
+  if (!featured) { card.innerHTML = "<p>Slide right to 1867, when the United States buys Alaska.</p>"; }
+  else {
+    card.innerHTML = '<div class="kicker">' + featured.topic + "</div><h2>" + featured.title + "</h2><p>" + featured.summary + '</p><div class="src-label">Places</div><ul class="chips">' + featured.places.map((id) => "<li>" + DATA.places.find((p) => p.id === id).name + "</li>").join("") + '</ul><div class="src-label">Two sources</div><ul>' + featured.sources.map((s) => '<li><a href="' + s[1] + '" target="_blank" rel="noreferrer">' + s[0] + "</a></li>").join("") + "</ul>";
+  }
+  list.innerHTML = seen.map((e) => '<li><button type="button" data-year="' + e.year + '" class="' + (featured && e.year === featured.year ? "on" : "") + '">' + e.year + " · " + e.title + "</button></li>").join("") || "<li>Nothing overseas yet.</li>";
+}
+function stop() { if (timer) clearInterval(timer); timer = null; document.getElementById("play").textContent = "Play"; }
+slider.addEventListener("input", () => { stop(); year = Number(slider.value); render(); });
+document.getElementById("earlier").onclick = () => { stop(); const p = [...DATA.events].reverse().find((e) => e.year < year); year = p ? p.year : 1865; render(); };
+document.getElementById("later").onclick = () => { stop(); const n = DATA.events.find((e) => e.year > year); year = n ? n.year : 1946; render(); };
+document.getElementById("play").onclick = () => {
+  if (timer) { stop(); return; }
+  document.getElementById("play").textContent = "Pause";
+  timer = setInterval(() => {
+    const n = DATA.events.find((e) => e.year > year);
+    if (!n) { year = 1946; render(); stop(); return; }
+    year = n.year; render();
+  }, 2200);
+};
+list.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  stop(); year = Number(b.dataset.year); render();
+});
+render();
+</script>
+</body>
+</html>
